@@ -1,0 +1,6 @@
+login,first_x,first_y,shared_x,shared_y
+test_dec22_1,6500,1,7000,0
+test_dec22_2,6500,2,6999,1
+test_dec22_3,6500,3,6998,2
+test_dec22_4,6500,4,6997,3
+test_dec22_5,6500,5,6996,4

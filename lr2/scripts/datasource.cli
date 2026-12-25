@@ -1,0 +1,4 @@
+embed-server --server-config=standalone.xml
+deploy target/postgresql.jar
+data-source add --name=RouteDS --jndi-name=java:jboss/datasources/RouteDS --driver-name=postgresql.jar --connection-url=${env.DB_URL} --user-name=${env.DB_USER} --password=${env.DB_PASSWORD} --transaction-isolation=TRANSACTION_READ_COMMITTED
+stop-embedded-server

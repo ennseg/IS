@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0">
+    <!-- The EclipseLink distribution also bundles MOXy. Use WildFly's JSON-B
+         provider consistently, including List<Map<...>> import history. -->
+    <context-param>
+        <param-name>resteasy.disable.providers</param-name>
+        <param-value>org.eclipse.persistence.jaxb.rs.MOXyJsonProvider</param-value>
+    </context-param>
+</web-app>

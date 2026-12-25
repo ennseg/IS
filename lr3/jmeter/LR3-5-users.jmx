@@ -1,0 +1,270 @@
+<?xml version='1.0' encoding='utf-8'?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Five explicit users - import coordinates" enabled="true">
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <Arguments guiclass="ArgumentsPanel" testclass="Arguments" testname="Demo settings">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="baseUrl" elementType="Argument">
+            <stringProp name="Argument.name">baseUrl</stringProp>
+            <stringProp name="Argument.value">http://localhost:8080/lr3</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          </collectionProp>
+      </Arguments>
+      <hashTree />
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Prepare five users" enabled="true">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="setup" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="filename" />
+          <stringProp name="parameters">setup</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+
+if (Parameters == 'setup') {
+    int offset = java.util.concurrent.ThreadLocalRandom.current().nextInt(100000, 90000000)
+    def prefix = props.getProperty('demoPrefix', 'lr3demo')
+    def users = (1..5).collect { i -&gt;
+        [login: prefix + '_' + i, first: [x: offset, y: i],
+         shared: [x: offset + 100 - i, y: i]]
+    }
+    assert users.size() == 5 &amp;&amp; users*.login.toSet().size() == 5 : 'Need five distinct logins'
+    def sum = { it.x + it.y }
+    def common = users.collect { sum(it.shared) }.toSet()
+    def first = users.collect { sum(it.first) }.toSet()
+    assert common.size() == 1 &amp;&amp; users*.shared.toSet().size() == 5
+    assert first.size() == 5 &amp;&amp; first.intersect(common).isEmpty()
+    props.put('route.five.demo', [users: users, sums: first + common,
+        barrier: new CyclicBarrier(5), codes: new ConcurrentHashMap&lt;Integer, Integer&gt;()])
+    return
+}
+
+def run = props.get('route.five.demo')
+int index = ctx.threadNum
+def user = run.users[index]
+def base = props.getProperty('baseUrl', vars.get('baseUrl')).replaceAll('/+$', '')
+def json = new JsonSlurper()
+def cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL)
+def client = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(8)).build()
+def call = { String method, String path, Map payload, List expected -&gt;
+    def body = payload == null ? HttpRequest.BodyPublishers.noBody() :
+            HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(payload))
+    def request = HttpRequest.newBuilder(URI.create(base + '/api/' + path))
+        .timeout(Duration.ofSeconds(30)).header('Content-Type', 'application/json')
+        .header('X-Route-Client', '1').method(method, body).build()
+    def response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    assert response.statusCode() in expected : "${method} ${path}: HTTP ${response.statusCode()} ${response.body()}"
+    response
+}
+def coordinates = { json.parseText(call('GET', 'coordinates', null, [200]).body()) }
+def sum = { it.x + it.y }
+def credentials = [login: user.login, password: props.getProperty('demoPassword', 'JMeter-demo-2026!')]
+call('POST', 'auth/register', credentials, [201, 409])
+call('POST', 'auth/login', credentials, [200])
+
+assert !coordinates().any { sum(it) in run.sums } :
+    'Some sums already exist. Run the plan again.'
+def payload = [coordinates: [user.first, user.shared]]
+
+run.barrier.await(45, TimeUnit.SECONDS)
+def response = call('POST', 'imports/coordinates', payload, [201, 409])
+int status = response.statusCode()
+run.codes.put(index, status)
+run.barrier.await(45, TimeUnit.SECONDS)
+
+def codes = run.codes.values()
+assert codes.count(201) == 1 &amp;&amp; codes.count(409) == 4 : run.codes
+boolean won = status == 201
+def after = coordinates()
+def common = after.findAll { sum(it) == sum(user.shared) }
+assert common.size() == 1
+assert (common[0].x == user.shared.x &amp;&amp; common[0].y == user.shared.y) == won
+boolean firstSaved = after.any { it.x == user.first.x &amp;&amp; it.y == user.first.y }
+assert firstSaved == won : 'First row of the rejected import was not rolled back'
+if (won) {
+    def result = json.parseText(response.body())
+    assert result.added == 2
+    def file = call('GET', 'imports/' + result.id + '/file', null, [200])
+    assert file.body() == JsonOutput.toJson(payload)
+}
+
+def evidence = [login: user.login, submitted: payload, importHttp: status, fileVerified: won,
+                sharedSum: sum(user.shared), rowsWithSharedSum: common.size(), firstSaved: firstSaved,
+                importResponse: response.body()]
+SampleResult.setSampleLabel(user.login + ' import')
+SampleResult.setResponseCode(status.toString())
+SampleResult.setResponseMessage("${user.login} HTTP ${status}, firstSaved=${firstSaved}")
+SampleResult.setResponseData(JsonOutput.prettyPrint(JsonOutput.toJson(evidence)), 'UTF-8')
+SampleResult.setSuccessful(true)
+log.info('IMPORT_DEMO ' + JsonOutput.toJson(evidence))
+</stringProp>
+        </JSR223Sampler>
+        <hashTree />
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Five users">
+        <intProp name="ThreadGroup.num_threads">5</intProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="import" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="filename" />
+          <stringProp name="parameters">import</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+
+if (Parameters == 'setup') {
+    int offset = java.util.concurrent.ThreadLocalRandom.current().nextInt(100000, 90000000)
+    def prefix = props.getProperty('demoPrefix', 'lr3demo')
+    def users = (1..5).collect { i -&gt;
+        [login: prefix + '_' + i, first: [x: offset, y: i],
+         shared: [x: offset + 100 - i, y: i]]
+    }
+    assert users.size() == 5 &amp;&amp; users*.login.toSet().size() == 5 : 'Need five distinct logins'
+    def sum = { it.x + it.y }
+    def common = users.collect { sum(it.shared) }.toSet()
+    def first = users.collect { sum(it.first) }.toSet()
+    assert common.size() == 1 &amp;&amp; users*.shared.toSet().size() == 5
+    assert first.size() == 5 &amp;&amp; first.intersect(common).isEmpty()
+    props.put('route.five.demo', [users: users, sums: first + common,
+        barrier: new CyclicBarrier(5), codes: new ConcurrentHashMap&lt;Integer, Integer&gt;()])
+    return
+}
+
+def run = props.get('route.five.demo')
+int index = ctx.threadNum
+def user = run.users[index]
+def base = props.getProperty('baseUrl', vars.get('baseUrl')).replaceAll('/+$', '')
+def json = new JsonSlurper()
+def cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL)
+def client = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(8)).build()
+def call = { String method, String path, Map payload, List expected -&gt;
+    def body = payload == null ? HttpRequest.BodyPublishers.noBody() :
+            HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(payload))
+    def request = HttpRequest.newBuilder(URI.create(base + '/api/' + path))
+        .timeout(Duration.ofSeconds(30)).header('Content-Type', 'application/json')
+        .header('X-Route-Client', '1').method(method, body).build()
+    def response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    assert response.statusCode() in expected : "${method} ${path}: HTTP ${response.statusCode()} ${response.body()}"
+    response
+}
+def coordinates = { json.parseText(call('GET', 'coordinates', null, [200]).body()) }
+def sum = { it.x + it.y }
+def credentials = [login: user.login, password: props.getProperty('demoPassword', 'JMeter-demo-2026!')]
+call('POST', 'auth/register', credentials, [201, 409])
+call('POST', 'auth/login', credentials, [200])
+
+assert !coordinates().any { sum(it) in run.sums } :
+    'Some sums already exist. Run the plan again.'
+def payload = [coordinates: [user.first, user.shared]]
+
+run.barrier.await(45, TimeUnit.SECONDS)
+def response = call('POST', 'imports/coordinates', payload, [201, 409])
+int status = response.statusCode()
+run.codes.put(index, status)
+run.barrier.await(45, TimeUnit.SECONDS)
+
+def codes = run.codes.values()
+assert codes.count(201) == 1 &amp;&amp; codes.count(409) == 4 : run.codes
+boolean won = status == 201
+def after = coordinates()
+def common = after.findAll { sum(it) == sum(user.shared) }
+assert common.size() == 1
+assert (common[0].x == user.shared.x &amp;&amp; common[0].y == user.shared.y) == won
+boolean firstSaved = after.any { it.x == user.first.x &amp;&amp; it.y == user.first.y }
+assert firstSaved == won : 'First row of the rejected import was not rolled back'
+if (won) {
+    def result = json.parseText(response.body())
+    assert result.added == 2
+    def file = call('GET', 'imports/' + result.id + '/file', null, [200])
+    assert file.body() == JsonOutput.toJson(payload)
+}
+
+def evidence = [login: user.login, submitted: payload, importHttp: status, fileVerified: won,
+                sharedSum: sum(user.shared), rowsWithSharedSum: common.size(), firstSaved: firstSaved,
+                importResponse: response.body()]
+SampleResult.setSampleLabel(user.login + ' import')
+SampleResult.setResponseCode(status.toString())
+SampleResult.setResponseMessage("${user.login} HTTP ${status}, firstSaved=${firstSaved}")
+SampleResult.setResponseData(JsonOutput.prettyPrint(JsonOutput.toJson(evidence)), 'UTF-8')
+SampleResult.setSuccessful(true)
+log.info('IMPORT_DEMO ' + JsonOutput.toJson(evidence))
+</stringProp>
+        </JSR223Sampler>
+        <hashTree />
+      </hashTree>
+      <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename" />
+      </ResultCollector>
+      <hashTree />
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

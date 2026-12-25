@@ -1,0 +1,270 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #1f2933;
+  background: #f4f6f8;
+}
+
+h1 {
+  font-size: 22px;
+  margin: 0 0 16px;
+}
+
+h2 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
+.menu {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 24px;
+  background: #1f3a5f;
+}
+
+.menu a {
+  color: #d6e2f0;
+  text-decoration: none;
+  padding: 14px 12px;
+}
+
+.menu a.active {
+  color: #fff;
+  background: #2d5286;
+}
+
+.brand {
+  color: #fff;
+  font-weight: 600;
+  margin-right: 16px;
+}
+
+main {
+  padding: 24px;
+}
+
+.narrow {
+  max-width: 900px;
+}
+
+.toolbar,
+.row,
+.buttons,
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+
+.toolbar label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.pager {
+  align-items: center;
+  margin-top: 12px;
+}
+
+input,
+select {
+  padding: 6px 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 4px;
+  font: inherit;
+  background: #fff;
+}
+
+button,
+.button {
+  padding: 6px 14px;
+  border: 1px solid #b8c2cc;
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary {
+  background: #2d5286;
+  border-color: #2d5286;
+  color: #fff;
+}
+
+.danger {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: #2d5286;
+}
+
+.danger-text {
+  color: #c0392b !important;
+}
+
+a {
+  color: #2d5286;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  background: #fff;
+  width: 100%;
+}
+
+th,
+td {
+  border: 1px solid #dde3e9;
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: #e8edf2;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+td.actions {
+  display: flex;
+  gap: 10px;
+}
+
+td.empty {
+  text-align: center;
+  color: #7b8794;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  min-width: 180px;
+}
+
+.field.invalid input,
+.field.invalid select {
+  border-color: #c0392b;
+}
+
+.error {
+  color: #c0392b;
+}
+
+.alert {
+  color: #c0392b;
+  background: #fdecea;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+
+.info {
+  color: #1e6b3a;
+  background: #e6f4ea;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+
+fieldset {
+  border: 1px solid #dde3e9;
+  border-radius: 4px;
+  margin: 0 0 12px;
+  padding: 10px 12px 0;
+}
+
+.mode {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #dde3e9;
+  border-radius: 6px;
+  padding: 16px;
+  margin: 0 0 16px;
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+dl.card {
+  display: grid;
+  grid-template-columns: 140px auto;
+  gap: 6px 12px;
+  min-width: 260px;
+}
+
+dt {
+  color: #7b8794;
+}
+
+dd {
+  margin: 0;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px 24px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.modal-head h2 {
+  margin: 0;
+}
+.account {padding: .5rem 1rem; text-align: right} .import-panel {margin: 2rem 0} .import-panel button {margin: .5rem .5rem .5rem 0}

@@ -1,0 +1,12 @@
+{
+  "routes": [
+    {
+      "name": "test3",
+      "coordinates": { "x": 16.5, "y": 27.0 },
+      "from": { "x": 55.75, "y": 37.61, "name": "loc1fortest3" },
+      "to": { "x": 56.86, "y": 35.9, "name": "loc2fortest3" },
+      "distance": 170,
+      "rating": 4
+    }
+  ]
+}

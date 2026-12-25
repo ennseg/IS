@@ -1,0 +1,192 @@
+@startuml classes-app
+!pragma layout smetana
+set separator none
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+title Диаграмма классов: уровни приложения
+
+package "ru.itmo.is.lab1.rest" {
+  class RestApplication <<@ApplicationPath api>>
+  class RouteResource <<@Path routes>> {
+    + page(page, size, sort, dir, filterField, filter) : PageDto
+    + get(id) : RouteDto
+    + create(f : RouteForm) : Response
+    + update(id, f : RouteForm) : RouteDto
+    + delete(id)
+  }
+  class CoordinatesResource <<@Path coordinates>> {
+    + all() : List<CoordinatesDto>
+    + create(d : CoordinatesDto) : Response
+    + delete(id)
+  }
+  class LocationResource <<@Path locations>> {
+    + all() : List<LocationDto>
+    + create(d : LocationDto) : Response
+    + delete(id)
+  }
+  class SpecialResource <<@Path special>> {
+    + deleteAllByRating(rating) : Map
+    + deleteOneByRating(rating) : RouteDto
+    + uniqueRatings() : List<Integer>
+    + between(fromId, toId, sort, dir) : List<RouteDto>
+    + addBetween(f : RouteForm) : Response
+  }
+  class AppExceptionMapper <<@Provider>>
+  class ValidationExceptionMapper <<@Provider>>
+  class RollbackExceptionMapper <<@Provider>>
+  class WebAppExceptionMapper <<@Provider>>
+}
+
+package "ru.itmo.is.lab1.service" {
+  class RouteService <<@ApplicationScoped>> {
+    ~ {static} SORT_FIELDS : Set<String>
+    ~ {static} FILTER_FIELDS : Set<String>
+    + page(page, size, sort, dir, filterField, filter) : PageDto
+    + get(id) : RouteDto
+    + create(f) : RouteDto <<@Transactional>>
+    + update(id, f) : RouteDto <<@Transactional>>
+    + delete(id) <<@Transactional>>
+    - fill(r : Route, f : RouteForm)
+  }
+  class CoordinatesService <<@ApplicationScoped>> {
+    + all() : List<CoordinatesDto>
+    + create(d) : CoordinatesDto <<@Transactional>>
+    + delete(id) <<@Transactional>>
+  }
+  class LocationService <<@ApplicationScoped>> {
+    + all() : List<LocationDto>
+    + create(d) : LocationDto <<@Transactional>>
+    + delete(id) <<@Transactional>>
+  }
+  class SpecialService <<@ApplicationScoped>> {
+    ~ {static} SORTS : Map<String, Comparator<Route>>
+    + deleteAllByRating(rating) : int <<@Transactional>>
+    + deleteOneByRating(rating) : RouteDto <<@Transactional>>
+    + uniqueRatings() : List<Integer>
+    + between(fromId, toId, sort, dir) : List<RouteDto>
+    + addBetween(f) : RouteDto <<@Transactional>>
+  }
+  class ChangeEvent <<record>> {
+    + entity() : String
+  }
+}
+
+package "ru.itmo.is.lab1.repository" {
+  class RouteRepository <<@ApplicationScoped>> {
+    ~ sp : SessionProvider
+    + find(id) : Route
+    + save(r)
+    + delete(r)
+    + page(filterField, filter, sortField, asc, offset, limit) : List<Route>
+    + count(filterField, filter) : long
+    + findByRating(rating) : List<Route>
+    + findOneByRating(rating) : Route
+    + ratings() : List<Integer>
+    + findBetween(fromId, toId) : List<Route>
+    + countByCoordinates(id) : long
+    + countByLocation(id) : long
+  }
+  class CoordinatesRepository <<@ApplicationScoped>> {
+    ~ sp : SessionProvider
+    + findAll() : List<Coordinates>
+    + find(id) : Coordinates
+    + save(c)
+    + delete(c)
+  }
+  class LocationRepository <<@ApplicationScoped>> {
+    ~ sp : SessionProvider
+    + findAll() : List<Location>
+    + find(id) : Location
+    + save(loc)
+    + delete(loc)
+  }
+}
+
+package "ru.itmo.is.lab1.orm" {
+  class SessionProvider <<@ApplicationScoped>> {
+    ~ validator : Validator
+    - server : ServerSession
+    ~ start(@Observes @Initialized e)
+    ~ stop() <<@PreDestroy>>
+    + session() : Session
+    + unitOfWork() : UnitOfWork
+    - createSchema()
+  }
+  class RouteProject {
+    - coordinates() : RelationalDescriptor
+    - location() : RelationalDescriptor
+    - route() : RelationalDescriptor
+  }
+  class ValidationListener {
+    - validator : Validator
+    + preInsert(e : DescriptorEvent)
+    + preUpdateWithChanges(e : DescriptorEvent)
+  }
+}
+
+package "org.eclipse.persistence (нативный API)" {
+  class Project
+  class DescriptorEventAdapter
+  class ServerSession
+  class UnitOfWork
+}
+
+package "ru.itmo.is.lab1.websocket" {
+  class ChangeNotifier <<@ApplicationScoped>> {
+    + onChange(@Observes(AFTER_SUCCESS) e : ChangeEvent)
+  }
+  class ChangeSocket <<@ServerEndpoint /ws>> {
+    - {static} sessions : Set<Session>
+    + open(s)
+    + close(s)
+    + error(s, t)
+    + {static} broadcast(msg : String)
+  }
+}
+
+package "ru.itmo.is.lab1.exception" {
+  class AppException {
+    - status : int
+    - errors : Map<String, String>
+  }
+}
+
+RouteResource --> RouteService
+CoordinatesResource --> CoordinatesService
+LocationResource --> LocationService
+SpecialResource --> SpecialService
+
+RouteService --> RouteRepository
+RouteService --> CoordinatesRepository
+RouteService --> LocationRepository
+CoordinatesService --> CoordinatesRepository
+CoordinatesService --> RouteRepository
+LocationService --> LocationRepository
+LocationService --> RouteRepository
+SpecialService --> RouteRepository
+SpecialService --> LocationRepository
+SpecialService --> RouteService
+
+RouteRepository --> SessionProvider
+CoordinatesRepository --> SessionProvider
+LocationRepository --> SessionProvider
+SessionProvider --> ServerSession
+SessionProvider ..> RouteProject : creates
+SessionProvider ..> ValidationListener : registers
+SessionProvider ..> UnitOfWork : active JTA
+RouteProject --|> Project
+ValidationListener --|> DescriptorEventAdapter
+
+RouteService ..> ChangeEvent : fire
+CoordinatesService ..> ChangeEvent : fire
+LocationService ..> ChangeEvent : fire
+SpecialService ..> ChangeEvent : fire
+ChangeNotifier ..> ChangeEvent : observes
+ChangeNotifier --> ChangeSocket : broadcast
+
+RouteService ..> AppException : throws
+SpecialService ..> AppException : throws
+AppExceptionMapper ..> AppException
+RollbackExceptionMapper ..> ValidationExceptionMapper
+@enduml

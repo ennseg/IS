@@ -1,0 +1,60 @@
+@startuml packages
+!pragma layout smetana
+skinparam packageStyle folder
+title Диаграмма пакетов
+
+package "frontend (React SPA)" as fe {
+  package pages
+  package components
+  package "api.js / forms.js / lists.js" as feapi
+}
+
+package "ru.itmo.is.lab1" {
+  package rest
+  package websocket
+  package service
+  package repository
+  package orm
+  package entity
+  package dto
+  package exception
+}
+
+package "WildFly (Jakarta EE 10)" as wf {
+  package "JAX-RS (RESTEasy)" as jaxrs
+  package "Jakarta WebSocket (Undertow)" as ws
+  package "CDI (Weld) + JTA" as cdi
+  package "Datasource RouteDS" as ds
+}
+
+package "EclipseLink 4.0.8, нативный API (lr1.war: WEB-INF/lib)" as eclipselink
+
+database "PostgreSQL (studs)" as pg
+
+pages ..> components
+pages ..> feapi
+components ..> feapi
+feapi ..> rest : HTTP JSON /api
+feapi ..> websocket : WebSocket /ws
+
+rest ..> service
+rest ..> dto
+rest ..> exception
+service ..> repository
+service ..> entity
+service ..> dto
+service ..> exception
+websocket ..> service : ChangeEvent
+repository ..> entity
+dto ..> entity
+
+rest ..> jaxrs
+websocket ..> ws
+service ..> cdi
+repository ..> orm
+orm ..> entity
+orm ..> eclipselink
+orm ..> cdi
+eclipselink ..> ds
+ds ..> pg : JDBC
+@enduml

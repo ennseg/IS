@@ -1,0 +1,93 @@
+@startuml classes-model
+!pragma layout smetana
+set separator none
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+title Диаграмма классов: модель данных и DTO
+
+package "ru.itmo.is.lab1.entity" {
+  class Route <<table route>> {
+    - id : long
+    - name : String
+    - coordinates : Coordinates
+    - creationDate : LocalDateTime
+    - from : Location
+    - to : Location
+    - distance : int
+    - rating : Integer
+  }
+  class Coordinates <<table coordinates>> {
+    - id : Long
+    - x : Double
+    - y : float
+  }
+  class Location <<table location>> {
+    - id : Long
+    - x : Float
+    - y : Double
+    - name : String
+  }
+}
+
+package "ru.itmo.is.lab1.dto" {
+  class RouteDto {
+    + id : long
+    + name : String
+    + coordinates : CoordinatesDto
+    + creationDate : LocalDateTime
+    + from : LocationDto
+    + to : LocationDto
+    + distance : int
+    + rating : Integer
+    + {static} from(r : Route) : RouteDto
+  }
+  class RouteForm {
+    + name : String
+    + coordinatesId : Long
+    + coordinates : CoordinatesDto
+    + fromId : Long
+    + from : LocationDto
+    + toId : Long
+    + to : LocationDto
+    + distance : Integer
+    + rating : Integer
+  }
+  class CoordinatesDto {
+    + id : Long
+    + x : Double
+    + y : Float
+    + {static} from(c : Coordinates) : CoordinatesDto
+    + toEntity() : Coordinates
+  }
+  class LocationDto {
+    + id : Long
+    + x : Float
+    + y : Double
+    + name : String
+    + {static} from(loc : Location) : LocationDto
+    + toEntity() : Location
+  }
+  class PageDto {
+    + items : List<RouteDto>
+    + total : long
+  }
+  class ErrorDto {
+    + message : String
+    + errors : Map<String, String>
+  }
+}
+
+Route "*" --> "1" Coordinates : coordinates
+Route "*" --> "1" Location : from
+Route "*" --> "1" Location : to
+
+RouteDto *-- CoordinatesDto
+RouteDto *-- "2" LocationDto
+RouteForm o-- "0..1" CoordinatesDto
+RouteForm o-- "0..2" LocationDto
+PageDto o-- "*" RouteDto
+RouteDto ..> Route : from()
+CoordinatesDto ..> Coordinates
+LocationDto ..> Location
+@enduml
